@@ -1,0 +1,5 @@
+.superpowers/
+target/
+*.log
+.idea/
+*.iml
