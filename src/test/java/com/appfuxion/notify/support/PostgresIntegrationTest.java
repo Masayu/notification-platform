@@ -17,7 +17,9 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * otherwise starts a throw-away PostgreSQL container with Testcontainers.
  */
 @SpringBootTest(properties = {"notify.dev-seed=false", "spring.main.banner-mode=off",
-        "notify.scheduling.enabled=false", "notify.broker.inmemory.auto-deliver=false"})
+        "notify.scheduling.enabled=false", "notify.broker.inmemory.auto-deliver=false",
+        "notify.provider.mode=in-process", "notify.provider.failure-rate=0", "notify.provider.latency-min-ms=0",
+        "notify.provider.latency-max-ms=0", "notify.provider.rate-limit-per-minute=1000000"})
 public abstract class PostgresIntegrationTest {
 
     private static PostgreSQLContainer<?> container;
