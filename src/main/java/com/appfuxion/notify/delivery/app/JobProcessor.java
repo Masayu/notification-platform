@@ -104,12 +104,11 @@ public class JobProcessor {
         MDC.put(MdcKeys.TENANT_ID, job.getTenantId().value());
         MDC.put(MdcKeys.CAMPAIGN_ID, job.getCampaignId().toString());
         MDC.put(MdcKeys.NOTIFICATION_ID, job.getId().toString());
-        String to = "";
         try {
             Outcome outcome = run(job);
             MDC.put(MdcKeys.RETRY_COUNT, String.valueOf(outcome.retryCount()));
             MDC.put(MdcKeys.STATUS, outcome.result().name());
-            log.info("Notification processed to={}", Masker.maskAny(to));
+            log.info("Notification processed");
             return new Processed(outcome.result(), job.getTenantId(), job.getCampaignId().value());
         } finally {
             metrics.processing(job.getChannel(), Duration.ofNanos(System.nanoTime() - started));
@@ -118,6 +117,7 @@ public class JobProcessor {
             MDC.remove(MdcKeys.NOTIFICATION_ID);
             MDC.remove(MdcKeys.RETRY_COUNT);
             MDC.remove(MdcKeys.STATUS);
+            MDC.remove(MdcKeys.RECIPIENT);
         }
     }
 
@@ -153,6 +153,7 @@ public class JobProcessor {
         if (to == null || to.isBlank()) {
             return terminal(job, JobStatus.SKIPPED, "NO_DESTINATION");
         }
+        MDC.put(MdcKeys.RECIPIENT, Masker.maskAny(to)); // PII is masked before it can reach a log line
         RuleDecision decision = rules.evaluate(new RuleContext(job.getChannel(), job.getRecipientId(), ctx.zone(),
                 ctx.transactional(), job.getContentHash(), job.getTenantId(), job.getCampaignId(), now));
         return switch (decision.action()) {

@@ -301,8 +301,12 @@ class DeliveryPipelineIT extends PipelineSupport {
         assertThat(appender.list).anySatisfy(e -> {
             assertThat(e.getFormattedMessage()).contains("Notification processed");
             assertThat(e.getMDCPropertyMap()).containsKeys("tenantId", "campaignId", "notificationId", "retryCount", "status")
-                    .containsEntry("status", "SENT").containsEntry("tenantId", "acme");
+                    .containsEntry("status", "SENT").containsEntry("tenantId", "acme")
+                    .containsEntry("recipient", "+60*******01");
         });
-        assertThat(appender.list).noneSatisfy(e -> assertThat(e.getFormattedMessage()).contains("+60123450001"));
+        assertThat(appender.list).noneSatisfy(e -> {
+            assertThat(e.getFormattedMessage()).contains("+60123450001");
+            assertThat(e.getMDCPropertyMap().toString()).contains("+60123450001");
+        });
     }
 }
