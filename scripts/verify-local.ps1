@@ -1,0 +1,48 @@
+<#
+.SYNOPSIS
+  Runs everything that could not be executed in the authoring sandbox: the Testcontainers/RabbitMQ tests,
+  the Docker image build, the full compose stack and an end-to-end smoke test.
+.PARAMETER Benchmark
+  After the smoke test, also run scripts/loadtest.py against the stack (needs Python 3).
+.PARAMETER KeepRunning
+  Leave the compose stack running at the end.
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File scripts\verify-local.ps1
+#>
+param([switch]$Benchmark, [switch]$KeepRunning)
+$ErrorActionPreference = "Stop"
+Set-Location (Split-Path -Parent $PSScriptRoot)
+
+function Step($text) { Write-Host "`n=== $text ===" -ForegroundColor Cyan }
+function Run($file, $arguments) {
+    & $file @arguments
+    if ($LASTEXITCODE -ne 0) { throw "'$file $($arguments -join ' ')' failed with exit code $LASTEXITCODE" }
+}
+
+if (-not $env:JAVA_HOME -and (Test-Path "C:\Program Files\Java\jdk-21.0.10")) {
+    $env:JAVA_HOME = "C:\Program Files\Java\jdk-21.0.10"
+}
+Step "Checking tools"
+Run "docker" @("version", "--format", "{{.Server.Version}}")
+Run "docker" @("compose", "version")
+
+Step "1/4  Maven verify including the docker-tagged tests (RabbitIT, Testcontainers)"
+Run ".\mvnw.cmd" @("-B", "verify", "-Pdocker")
+
+Step "2/4  docker compose up (app + postgres + rabbitmq)"
+Run "docker" @("compose", "up", "-d", "--build", "--wait", "--wait-timeout", "300")
+
+try {
+    Step "3/4  Smoke test"
+    Run "powershell" @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts\smoke-test.ps1")
+
+    if ($Benchmark) {
+        Step "Benchmark (200000 rows over RabbitMQ; the provider limit of 100/min still applies unless the bench profile is used)"
+        Run "python" @("scripts\loadtest.py", "--rows", "200000", "--base-url", "http://localhost:8080", "--api-key", "acme-dev-key")
+    }
+    Write-Host "`nALL CHECKS PASSED" -ForegroundColor Green
+}
+finally {
+    if ($KeepRunning) { Write-Host "Stack left running: http://localhost:8080 (RabbitMQ UI http://localhost:15672, guest/guest)" }
+    else { Step "4/4  docker compose down"; & docker compose down -v }
+}
