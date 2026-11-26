@@ -16,7 +16,8 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * Base class for integration tests. Uses the database named by TEST_DB_URL when set (fast local runs),
  * otherwise starts a throw-away PostgreSQL container with Testcontainers.
  */
-@SpringBootTest(properties = {"notify.dev-seed=false", "spring.main.banner-mode=off"})
+@SpringBootTest(properties = {"notify.dev-seed=false", "spring.main.banner-mode=off",
+        "notify.scheduling.enabled=false", "notify.broker.inmemory.auto-deliver=false"})
 public abstract class PostgresIntegrationTest {
 
     private static PostgreSQLContainer<?> container;
