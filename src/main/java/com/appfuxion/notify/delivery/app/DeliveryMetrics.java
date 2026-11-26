@@ -24,6 +24,11 @@ public class DeliveryMetrics {
             Gauge.builder("notify.queue.depth", () -> broker.depth(queue)).tag("queue", queue).register(registry);
         }
         for (Channel channel : Channel.values()) {
+            // Pre-register so the series exist (at zero) before the first event; alert rules need that.
+            registry.counter("notify.retry.total", "channel", channel.name());
+            for (String status : List.of("SENT", "FAILED", "SKIPPED", "DISCARDED")) {
+                registry.counter("notify.notifications.total", "status", status, "channel", channel.name());
+            }
             Gauge.builder("notify.circuit.state", () -> breakers.forChannel(channel).getState().getOrder())
                     .tag("channel", channel.name()).register(registry);
         }

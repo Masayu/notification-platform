@@ -5,6 +5,8 @@ import com.appfuxion.notify.campaign.app.CampaignService.CreateCommand;
 import com.appfuxion.notify.campaign.app.CampaignStarter;
 import com.appfuxion.notify.campaign.domain.Campaign;
 import com.appfuxion.notify.delivery.app.Dispatcher;
+import com.appfuxion.notify.delivery.provider.ProviderCircuitBreakers;
+import com.appfuxion.notify.provider.ProviderBehavior;
 import com.appfuxion.notify.shared.domain.Channel;
 import com.appfuxion.notify.shared.domain.TenantId;
 import com.appfuxion.notify.shared.events.OutboxRelay;
@@ -14,6 +16,7 @@ import com.appfuxion.notify.support.TestTenants;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Random;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,10 +36,19 @@ public abstract class PipelineSupport extends PostgresIntegrationTest {
     protected OutboxRelay relay;
     @Autowired
     protected InMemoryBroker broker;
+    @Autowired
+    protected ProviderBehavior providerBehavior;
+    @Autowired
+    protected ProviderCircuitBreakers circuitBreakers;
 
     @BeforeEach
     void seedTenants() {
+        // Spring caches contexts across test classes, so put every shared mutable thing back to a known state.
         broker.reset();
+        providerBehavior.configure(0, 0, 0, 1_000_000, new Random(11));
+        for (Channel channel : Channel.values()) {
+            circuitBreakers.forChannel(channel).reset();
+        }
         TestTenants.seed(jdbc, "acme", "acme-key");
         TestTenants.seed(jdbc, "globex", "globex-key");
     }
