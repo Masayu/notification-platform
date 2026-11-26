@@ -45,6 +45,8 @@ services:
       DEV_SEED: "true"
       # Simulated provider: 10% failures so retries are visible; limit stays at the real 100 requests/min/channel.
       NOTIFY_PROVIDER_FAILURE_RATE: "0.1"
+      # Empty normally; verify-local.ps1 -Benchmark sets it to "bench" for the unlimited simulated provider.
+      SPRING_PROFILES_ACTIVE: "${SPRING_PROFILES_ACTIVE:-}"
     ports:
       - "8080:8080"
     healthcheck:

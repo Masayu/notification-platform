@@ -29,6 +29,7 @@ Run "docker" @("compose", "version")
 Step "1/4  Maven verify including the docker-tagged tests (RabbitIT, Testcontainers)"
 Run ".\mvnw.cmd" @("-B", "verify", "-Pdocker")
 
+if ($Benchmark) { $env:SPRING_PROFILES_ACTIVE = "bench" }   # unlimited simulated provider, see application-bench.yml
 Step "2/4  docker compose up (app + postgres + rabbitmq)"
 Run "docker" @("compose", "up", "-d", "--build", "--wait", "--wait-timeout", "300")
 
@@ -37,7 +38,7 @@ try {
     Run "powershell" @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts\smoke-test.ps1")
 
     if ($Benchmark) {
-        Step "Benchmark (200000 rows over RabbitMQ; the provider limit of 100/min still applies unless the bench profile is used)"
+        Step "Benchmark (200000 rows over RabbitMQ, bench profile: simulated provider without the 100/min limit)"
         Run "python" @("scripts\loadtest.py", "--rows", "200000", "--base-url", "http://localhost:8080", "--api-key", "acme-dev-key")
     }
     Write-Host "`nALL CHECKS PASSED" -ForegroundColor Green
