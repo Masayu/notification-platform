@@ -24,4 +24,12 @@ class OutboxCampaignEvents implements CampaignEvents {
                 Map.of("campaignId", campaign.getId().toString(), "tenantId", campaign.getTenantId().value(),
                         "channel", campaign.getChannel().name(), "recipientCount", recipientCount)));
     }
+
+    @Override
+    public void campaignIngested(Campaign campaign, int total, int invalid) {
+        outbox.append(new DomainEvent(campaign.getTenantId().value(), campaign.getId().toString(),
+                EventTypes.CAMPAIGN_INGESTED,
+                Map.of("campaignId", campaign.getId().toString(), "tenantId", campaign.getTenantId().value(),
+                        "total", total, "invalid", invalid)));
+    }
 }

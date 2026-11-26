@@ -96,6 +96,14 @@ public class Campaign {
         this.totalRecipients = total;
     }
 
+    /** Recomputes the outcome counters from the job table (the source of truth), e.g. after a re-ingest. */
+    public void reconcileCounters(int sent, int failed, int skipped, int discarded) {
+        this.sentCount = sent;
+        this.failedCount = failed;
+        this.skippedCount = skipped;
+        this.discardedCount = discarded;
+    }
+
     /** SCHEDULED to RUNNING once recipients are ingested and the schedule time has arrived. */
     public void start(Instant now) {
         if (status == CampaignStatus.SCHEDULED && ingested && !scheduledAt.isAfter(now)) {
