@@ -19,10 +19,19 @@ public class TenantRepository {
     }
 
     public Optional<TenantRecord> find(TenantId tenantId) {
+        return query(tenantId, "");
+    }
+
+    /** Reads the tenant row and locks it until the surrounding transaction ends (quota reservation). */
+    public Optional<TenantRecord> findForUpdate(TenantId tenantId) {
+        return query(tenantId, " for update");
+    }
+
+    private Optional<TenantRecord> query(TenantId tenantId, String lockClause) {
         return jdbc.query("""
                 select id, name, timezone, platform_admin, plan_max_campaigns_per_month,
                        plan_max_messages_per_month, used_campaigns, used_messages, usage_month
-                from tenant where id = ?""", rs -> {
+                from tenant where id = ?""" + lockClause, rs -> {
             if (!rs.next()) {
                 return Optional.<TenantRecord>empty();
             }

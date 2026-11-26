@@ -82,6 +82,11 @@ public class Campaign {
         return c;
     }
 
+    /** Used once, before the first save, when the id had to be chosen ahead of the row (upload file naming). */
+    public void assignId(UUID newId) {
+        this.id = newId;
+    }
+
     public void attachUpload(String path) {
         this.uploadPath = path;
     }
