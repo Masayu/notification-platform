@@ -106,6 +106,8 @@ sent / failed                          99971 / 29   (29 jobs failed all 5 attemp
 poll_latency_ms p50 / p95              62.5 / 151.3
 ```
 
+A second run on the final jar gave 674 jobs/s average, 1,049 peak, 99% terminal after 120 s, 148 s to completion, 99,968 sent / 32 failed, and poll latency p50 / p95 of 66 / 250 ms. Run-to-run variation on this shared 2-vCPU sandbox is therefore roughly ±2% on throughput and larger on poll p95, which is why the tables quote one run and not a claim of precision.
+
 | | before the campaign-row fix | after |
 |---|---|---|
 | Average jobs/s | 448 | **668** |
