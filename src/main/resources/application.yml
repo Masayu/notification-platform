@@ -39,6 +39,9 @@ management:
     health:
       probes:
         enabled: true
+  health:
+    rabbit:
+      enabled: ${RABBIT_HEALTH:false}
 
 notify:
   broker: ${BROKER:memory}
