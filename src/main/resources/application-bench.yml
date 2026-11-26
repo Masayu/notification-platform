@@ -1,0 +1,22 @@
+# Benchmark profile: measures the pipeline's own throughput. The real provider limit (100 requests per minute
+# per channel) would cap any run at 6,000 messages an hour per channel, so here the simulated provider is fast
+# and unlimited, and the service's own rate limiter is raised to match. Never use this profile in production.
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:40}
+notify:
+  dev-seed: true
+  provider:
+    mode: in-process
+    failure-rate: 0.2
+    latency-min-ms: 0
+    latency-max-ms: 5
+    rate-limit-per-minute: 1000000000
+  delivery:
+    batch-size: 500
+    high-water-batches: 50
+    max-batches-per-pass: 20
+    parallelism: ${BENCH_PARALLELISM:32}
+    rate-limit-per-minute: 100000000
+    dispatch-interval-ms: 200

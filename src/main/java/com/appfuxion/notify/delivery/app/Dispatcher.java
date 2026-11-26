@@ -1,6 +1,7 @@
 package com.appfuxion.notify.delivery.app;
 
 import com.appfuxion.notify.delivery.infra.JobClaims;
+import com.appfuxion.notify.delivery.provider.ProviderCircuitBreakers;
 import com.appfuxion.notify.shared.domain.Channel;
 import com.appfuxion.notify.shared.messaging.BrokerRejectedException;
 import com.appfuxion.notify.shared.messaging.Message;
@@ -8,6 +9,7 @@ import com.appfuxion.notify.shared.messaging.MessageBroker;
 import com.appfuxion.notify.shared.messaging.Topology;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
@@ -31,9 +33,11 @@ public class Dispatcher {
     private final DeliveryProperties props;
     private final Clock clock;
     private final ObjectMapper json;
+    private final ProviderCircuitBreakers breakers;
 
     public Dispatcher(JobClaims claims, MessageBroker broker, DeliveryProperties props, Clock clock,
-                      ObjectMapper json) {
+                      ObjectMapper json, ProviderCircuitBreakers breakers) {
+        this.breakers = breakers;
         this.claims = claims;
         this.broker = broker;
         this.props = props;
@@ -44,6 +48,11 @@ public class Dispatcher {
     /** @return the number of jobs handed to the queue in this pass */
     public int dispatchOnce(Channel channel) {
         String queue = Topology.deliveryQueue(channel);
+        CircuitBreaker.State breaker = breakers.forChannel(channel).getState();
+        if (breaker == CircuitBreaker.State.OPEN || breaker == CircuitBreaker.State.FORCED_OPEN) {
+            log.debug("Circuit breaker for {} is open, not dispatching", channel);
+            return 0;
+        }
         int dispatched = 0;
         for (int batch = 0; batch < props.getMaxBatchesPerPass(); batch++) {
             if (broker.depth(queue) >= props.getHighWaterBatches()) {

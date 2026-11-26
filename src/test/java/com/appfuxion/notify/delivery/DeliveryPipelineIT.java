@@ -219,6 +219,15 @@ class DeliveryPipelineIT extends PipelineSupport {
     }
 
     @Test
+    void dispatcherLeavesJobsAloneWhileTheBreakerIsOpen() throws IOException {
+        breakers.forChannel(Channel.EMAIL).transitionToForcedOpenState();
+        create(Channel.EMAIL, csvOf(5, "example.com"));
+        pump();
+        assertThat(dispatcher.dispatchOnce(Channel.EMAIL)).isZero();
+        assertThat(count("select count(*) from notification_job where lease_until is null and version = 0")).isEqualTo(5);
+    }
+
+    @Test
     void openCircuitBreakerReleasesJobsWithoutConsumingARetry() throws IOException {
         breakers.forChannel(Channel.EMAIL).transitionToForcedOpenState();
         Campaign c = create(Channel.EMAIL, csvOf(5, "example.com"));

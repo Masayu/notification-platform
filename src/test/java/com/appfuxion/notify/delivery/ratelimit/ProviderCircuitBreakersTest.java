@@ -11,10 +11,10 @@ import org.junit.jupiter.api.Test;
 class ProviderCircuitBreakersTest {
 
     @Test
-    void opensAfterHalfOfTwentyCallsFailAndThenRejectsCalls() {
+    void opensAfterFiftyFailedCallsAndThenRejectsCalls() {
         ProviderCircuitBreakers breakers = new ProviderCircuitBreakers();
         CircuitBreaker breaker = breakers.forChannel(Channel.SMS);
-        for (int i = 0; i < 20; i++) {
+        for (int i = 0; i < 50; i++) {
             breaker.onError(0, java.util.concurrent.TimeUnit.MILLISECONDS, new RuntimeException("503"));
         }
         assertThat(breaker.getState()).isEqualTo(CircuitBreaker.State.OPEN);
@@ -25,7 +25,7 @@ class ProviderCircuitBreakersTest {
     @Test
     void breakersAreIndependentPerChannel() {
         ProviderCircuitBreakers breakers = new ProviderCircuitBreakers();
-        for (int i = 0; i < 20; i++) {
+        for (int i = 0; i < 50; i++) {
             breakers.forChannel(Channel.SMS)
                     .onError(0, java.util.concurrent.TimeUnit.MILLISECONDS, new RuntimeException("503"));
         }
