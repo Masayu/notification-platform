@@ -7,4 +7,6 @@ public interface CampaignEvents {
     void campaignCreated(Campaign campaign, int recipientCount);
 
     void campaignIngested(Campaign campaign, int total, int invalid);
+
+    void campaignCompleted(Campaign campaign);
 }

@@ -2,6 +2,8 @@ package com.appfuxion.notify.campaign.infra;
 
 import com.appfuxion.notify.campaign.domain.Campaign;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -22,4 +24,8 @@ public interface CampaignRepository extends JpaRepository<Campaign, UUID>, JpaSp
 
     @Query("select c from Campaign c where c.tenantId = :tenantId and c.idempotencyKey = :key")
     Optional<Campaign> findByIdempotencyKey(@Param("tenantId") String tenantId, @Param("key") String key);
+
+    @Query("select c from Campaign c where c.status = com.appfuxion.notify.campaign.domain.CampaignStatus.SCHEDULED "
+            + "and c.ingested = true and c.scheduledAt <= :now")
+    List<Campaign> findDueToStart(@Param("now") Instant now);
 }

@@ -6,6 +6,7 @@ import com.appfuxion.notify.campaign.api.CampaignDtos.CreateCampaignRequest;
 import com.appfuxion.notify.campaign.api.CampaignDtos.CreatedResponse;
 import com.appfuxion.notify.campaign.api.CampaignDtos.PageResponse;
 import com.appfuxion.notify.campaign.app.CampaignService;
+import com.appfuxion.notify.campaign.app.RetryFailuresService;
 import com.appfuxion.notify.campaign.app.CampaignService.CreateCommand;
 import com.appfuxion.notify.campaign.domain.Campaign;
 import com.appfuxion.notify.campaign.domain.CampaignStatus;
@@ -36,9 +37,18 @@ import org.springframework.web.multipart.MultipartFile;
 public class CampaignController {
 
     private final CampaignService service;
+    private final RetryFailuresService retryFailures;
 
-    public CampaignController(CampaignService service) {
+    public CampaignController(CampaignService service, RetryFailuresService retryFailures) {
         this.service = service;
+        this.retryFailures = retryFailures;
+    }
+
+    @PostMapping("/{id}/retry-failures")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public java.util.Map<String, Object> retryFailures(@PathVariable UUID id) {
+        int retried = retryFailures.retryFailures(TenantContext.current(), id);
+        return java.util.Map.of("campaignId", id, "retried", retried);
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
