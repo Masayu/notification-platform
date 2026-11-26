@@ -28,4 +28,8 @@ public interface CampaignRepository extends JpaRepository<Campaign, UUID>, JpaSp
     @Query("select c from Campaign c where c.status = com.appfuxion.notify.campaign.domain.CampaignStatus.SCHEDULED "
             + "and c.ingested = true and c.scheduledAt <= :now")
     List<Campaign> findDueToStart(@Param("now") Instant now);
+
+    @Query("select c from Campaign c where c.status = com.appfuxion.notify.campaign.domain.CampaignStatus.RUNNING "
+            + "and c.ingested = true")
+    List<Campaign> findRunning();
 }

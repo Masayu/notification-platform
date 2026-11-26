@@ -1,6 +1,5 @@
 package com.appfuxion.notify.delivery.app;
 
-import com.appfuxion.notify.campaign.app.CampaignOutcomes;
 import com.appfuxion.notify.delivery.domain.FailureOutcome;
 import com.appfuxion.notify.delivery.domain.JobStatus;
 import com.appfuxion.notify.delivery.domain.NotificationJob;
@@ -14,6 +13,7 @@ import com.appfuxion.notify.delivery.rules.RuleContext;
 import com.appfuxion.notify.delivery.rules.RuleDecision;
 import com.appfuxion.notify.delivery.rules.RuleEngine;
 import com.appfuxion.notify.shared.domain.Channel;
+import com.appfuxion.notify.shared.domain.TenantId;
 import com.appfuxion.notify.shared.logging.Masker;
 import com.appfuxion.notify.shared.logging.MdcKeys;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
@@ -50,6 +50,20 @@ public class JobProcessor {
     private record Outcome(Result result, int retryCount) {
     }
 
+    /** What happened to a job, with the owner needed to report it to the campaign. campaignId is null when not owned. */
+    public record Processed(Result result, TenantId tenantId, UUID campaignId) {
+        /** The terminal job status this result produced, or null when the job is not finished. */
+        public JobStatus terminalStatus() {
+            return switch (result) {
+                case SENT -> JobStatus.SENT;
+                case FAILED -> JobStatus.FAILED;
+                case SKIPPED -> JobStatus.SKIPPED;
+                case DISCARDED -> JobStatus.DISCARDED;
+                default -> null;
+            };
+        }
+    }
+
     private final NotificationJobRepository jobs;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
@@ -59,14 +73,13 @@ public class JobProcessor {
     private final ProviderClient provider;
     private final RetryPolicy retryPolicy;
     private final DeliveryEvents events;
-    private final CampaignOutcomes campaignOutcomes;
     private final DeliveryMetrics metrics;
     private final DeliveryProperties props;
     private final Clock clock;
 
     public JobProcessor(NotificationJobRepository jobs, JdbcTemplate jdbc, TransactionTemplate tx, RuleEngine rules,
                         ChannelRateLimiter limiter, ProviderCircuitBreakers breakers, ProviderClient provider,
-                        RetryPolicy retryPolicy, DeliveryEvents events, CampaignOutcomes campaignOutcomes,
+                        RetryPolicy retryPolicy, DeliveryEvents events,
                         DeliveryMetrics metrics, DeliveryProperties props, Clock clock) {
         this.jobs = jobs;
         this.jdbc = jdbc;
@@ -77,17 +90,16 @@ public class JobProcessor {
         this.provider = provider;
         this.retryPolicy = retryPolicy;
         this.events = events;
-        this.campaignOutcomes = campaignOutcomes;
         this.metrics = metrics;
         this.props = props;
         this.clock = clock;
     }
 
-    public Result process(UUID jobId) {
+    public Processed process(UUID jobId) {
         long started = System.nanoTime();
         NotificationJob job = claim(jobId);
         if (job == null) {
-            return Result.NOT_OWNED;
+            return new Processed(Result.NOT_OWNED, null, null);
         }
         MDC.put(MdcKeys.TENANT_ID, job.getTenantId().value());
         MDC.put(MdcKeys.CAMPAIGN_ID, job.getCampaignId().toString());
@@ -98,7 +110,7 @@ public class JobProcessor {
             MDC.put(MdcKeys.RETRY_COUNT, String.valueOf(outcome.retryCount()));
             MDC.put(MdcKeys.STATUS, outcome.result().name());
             log.info("Notification processed to={}", Masker.maskAny(to));
-            return outcome.result();
+            return new Processed(outcome.result(), job.getTenantId(), job.getCampaignId().value());
         } finally {
             metrics.processing(job.getChannel(), Duration.ofNanos(System.nanoTime() - started));
             MDC.remove(MdcKeys.TENANT_ID);
@@ -194,7 +206,6 @@ public class JobProcessor {
             job.markSent(now);
             recordAttempt(job, job.getRetryCount() + 1, "SENT", null, to);
             events.notificationSent(job, providerMessageId);
-            campaignOutcomes.record(job.getTenantId(), job.getCampaignId().value(), JobStatus.SENT);
         });
         if (outcome.result() == Result.SENT) {
             metrics.notification("SENT", claimed.getChannel());
@@ -210,7 +221,6 @@ public class JobProcessor {
             recordAttempt(job, job.getRetryCount(), "FAILED", error, to);
             if (holder[0] == FailureOutcome.FAILED_FINAL) {
                 events.notificationFailed(job, error);
-                campaignOutcomes.record(job.getTenantId(), job.getCampaignId().value(), JobStatus.FAILED);
             }
         });
         if (outcome.result() == Result.NOT_OWNED) {
@@ -232,7 +242,6 @@ public class JobProcessor {
                 job.skip(reason);
             }
             events.notificationSkipped(job, status.name(), reason);
-            campaignOutcomes.record(job.getTenantId(), job.getCampaignId().value(), status);
         });
         if (outcome.result() != Result.NOT_OWNED) {
             metrics.notification(status.name(), claimed.getChannel());

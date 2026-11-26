@@ -1,6 +1,9 @@
 package com.appfuxion.notify.delivery.app;
 
+import com.appfuxion.notify.campaign.app.CampaignOutcomes;
+import com.appfuxion.notify.delivery.domain.JobStatus;
 import com.appfuxion.notify.shared.domain.Channel;
+import com.appfuxion.notify.shared.domain.TenantId;
 import com.appfuxion.notify.shared.messaging.Message;
 import com.appfuxion.notify.shared.messaging.MessageBroker;
 import com.appfuxion.notify.shared.messaging.Topology;
@@ -10,7 +13,10 @@ import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -29,10 +35,13 @@ public class DeliveryWorker {
     private final MessageBroker broker;
     private final JobProcessor processor;
     private final ObjectMapper json;
+    private final CampaignOutcomes campaignOutcomes;
     private final Semaphore permits;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
-    public DeliveryWorker(MessageBroker broker, JobProcessor processor, ObjectMapper json, DeliveryProperties props) {
+    public DeliveryWorker(MessageBroker broker, JobProcessor processor, ObjectMapper json, DeliveryProperties props,
+                          CampaignOutcomes campaignOutcomes) {
+        this.campaignOutcomes = campaignOutcomes;
         this.broker = broker;
         this.processor = processor;
         this.json = json;
@@ -53,23 +62,31 @@ public class DeliveryWorker {
 
     void handle(Message message) {
         List<UUID> ids = parse(message);
-        List<Future<?>> running = new ArrayList<>(ids.size());
+        List<Future<JobProcessor.Processed>> running = new ArrayList<>(ids.size());
         for (UUID id : ids) {
             permits.acquireUninterruptibly();
             running.add(executor.submit(() -> {
                 try {
-                    processor.process(id);
+                    return processor.process(id);
                 } catch (RuntimeException e) {
                     // The lease expires and the dispatcher offers the job again; the provider call is idempotent.
                     log.error("Job {} failed unexpectedly and will be re-offered after its lease: {}", id, e.toString());
+                    return null;
                 } finally {
                     permits.release();
                 }
             }));
         }
-        for (Future<?> f : running) {
+        record CampaignKey(TenantId tenantId, UUID campaignId) {
+        }
+        Map<CampaignKey, Map<JobStatus, Integer>> finished = new HashMap<>();
+        for (Future<JobProcessor.Processed> f : running) {
             try {
-                f.get();
+                JobProcessor.Processed processed = f.get();
+                if (processed != null && processed.terminalStatus() != null) {
+                    finished.computeIfAbsent(new CampaignKey(processed.tenantId(), processed.campaignId()),
+                            k -> new EnumMap<>(JobStatus.class)).merge(processed.terminalStatus(), 1, Integer::sum);
+                }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 return;
@@ -77,6 +94,16 @@ public class DeliveryWorker {
                 log.error("Unexpected worker error", e);
             }
         }
+        // One campaign update per campaign per batch. If this fails, the jobs are already committed and the
+        // completion sweeper repairs the counters, so the batch is not redelivered.
+        finished.forEach((key, outcomes) -> {
+            try {
+                campaignOutcomes.recordBatch(key.tenantId(), key.campaignId(), outcomes);
+            } catch (RuntimeException e) {
+                log.error("Could not update counters of campaign {}; the sweeper will repair them: {}",
+                        key.campaignId(), e.toString());
+            }
+        });
     }
 
     private List<UUID> parse(Message message) {
