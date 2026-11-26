@@ -1,0 +1,24 @@
+digraph O {
+  rankdir=TB; fontname="Helvetica"; nodesep=0.45; ranksep=0.5; pad=0.25;
+  node [fontname="Helvetica", fontsize=18, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#44546A", margin="0.25,0.14"];
+  edge [fontname="Helvetica", fontsize=15, color="#44546A", penwidth=1.5];
+
+  tenants [label="Tenant systems", fillcolor="#F2F2F2"];
+  api [label="Campaign API\nAPI key -> tenant, 202 Accepted", fillcolor="#E8F0FB", color="#9DB7E0"];
+  db [label="PostgreSQL\nsource of truth + transactional outbox", shape=cylinder, fillcolor="#FDE9D9", color="#C55A11"];
+  relay [label="Outbox relay\nevents, at-least-once", fillcolor="#F2F2F2"];
+  ingest [label="CSV ingest\nstreamed, constant memory", fillcolor="#E8F0FB", color="#9DB7E0"];
+  disp [label="Dispatcher\nleases due jobs, back-pressure gate", fillcolor="#E9F5EA", color="#9CC8A0"];
+  mq [label="RabbitMQ\nbounded queues, publisher confirms", shape=box3d, fillcolor="#EDE7F6", color="#5B3F99"];
+  worker [label="Delivery workers (virtual threads)\nrules, retry + backoff, idempotent claim", fillcolor="#E9F5EA", color="#9CC8A0"];
+  guard [label="Rate limiter + circuit breaker\n100/min per channel", fillcolor="#E9F5EA", color="#9CC8A0"];
+  prov [label="Providers\nemail / SMS / push", fillcolor="#F2F2F2"];
+
+  tenants -> api [label=" create campaign (CSV)"];
+  api -> db [label=" campaign + event"];
+  db -> relay; relay -> mq [label=" CampaignCreated"];
+  mq -> ingest; ingest -> db [label=" recipients + jobs"];
+  db -> disp [label=" due jobs"]; disp -> mq [label=" batches of job ids"];
+  mq -> worker; worker -> guard; guard -> prov [label=" idempotency key"];
+  worker -> db [label=" status, attempts", constraint=false];
+}

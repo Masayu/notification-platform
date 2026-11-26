@@ -1,0 +1,49 @@
+digraph G {
+  rankdir=TB; newrank=true; fontname="Helvetica"; nodesep=0.5; ranksep=0.65; pad=0.3; splines=true;
+  node [fontname="Helvetica", fontsize=12, shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#44546A", margin="0.18,0.1"];
+  edge [fontname="Helvetica", fontsize=10, color="#44546A", fontcolor="#222222"];
+
+  tenants [label="Tenant systems\n(one API key per tenant)", fillcolor="#F2F2F2"];
+  gw [label="API gateway / WAF / TLS\n(production addition)", style="rounded,dashed,filled", fillcolor="#FFF4D6"];
+
+  subgraph cluster_svc {
+    label="Campaign Service: Spring Boot 3.5, Java 21, virtual threads (stateless, run N instances)";
+    labeljust=l; fontsize=13; style="rounded"; color="#2F5597"; margin=18;
+
+    subgraph cluster_c {
+      label="Campaign context"; style="rounded,filled"; fillcolor="#E8F0FB"; color="#9DB7E0"; fontsize=12;
+      api [label="REST API  (returns 202)\nAPI key -> tenant, per-tenant rate limit\ncredit check, idempotency key"];
+      ingest [label="CSV ingest\nstreamed, constant memory"];
+    }
+    relay [label="Outbox relay\npolls outbox_event\nFOR UPDATE SKIP LOCKED", fillcolor="#F2F2F2"];
+    subgraph cluster_d {
+      label="Delivery context"; style="rounded,filled"; fillcolor="#E9F5EA"; color="#9CC8A0"; fontsize=12;
+      disp [label="Dispatcher\nleases due jobs, round-robin\nover campaigns, high-water gate"];
+      worker [label="Delivery workers\nclaim (version CAS + lease)\nrules: Suppression, Dedup, DND\nretry with backoff"];
+      guard [label="Rate limiter (100/min/channel)\n+ circuit breaker per channel"];
+    }
+  }
+
+  db [label="PostgreSQL 16 : source of truth\ncampaign, recipient, notification_job, delivery_attempt,\noutbox_event, suppression, provider_log", shape=cylinder, fillcolor="#FDE9D9", color="#C55A11"];
+  mq [label="RabbitMQ  (notify.events)\nbounded delivery queues, reject-publish,\npublisher confirms, prefetch 1", shape=box3d, fillcolor="#EDE7F6", color="#5B3F99"];
+  store [label="Uploaded CSV files\n(local disk; object storage in production)", shape=folder, fillcolor="#F2F2F2"];
+  prov [label="Providers: email / SMS / push\nsimulated: 50-200 ms, ~20% failures,\n100 requests/min per channel", fillcolor="#F2F2F2"];
+  obs [label="Observability\nPrometheus metrics, JSON logs (PII masked)\ndashboards and alerts = production addition", style="rounded,dashed,filled", fillcolor="#FFF4D6"];
+
+  tenants -> gw [style=dashed];
+  gw -> api [style=dashed, label="HTTPS"];
+  api -> store [label="1. stream upload"];
+  api -> db [label="2. campaign + outbox\n   event, one transaction"];
+  relay -> db [label="3. read new\nevents", dir=both];
+  relay -> mq [label="4. publish\nCampaignCreated"];
+  mq -> ingest [label="5. consume"];
+  ingest -> db [label="6. batch insert\nrecipients + jobs"];
+  disp -> db [label="7. lease PENDING\njobs", dir=both];
+  disp -> mq [label="8. batch of job ids"];
+  mq -> worker [label="9. manual ack"];
+  worker -> guard [label="10. take a token"];
+  guard -> prov [label="11. send, idempotency\nkey = job id"];
+  worker -> db [label="12. job status, attempt,\noutbox event, one counter\nupdate per batch"];
+  worker -> obs [style=dotted, constraint=false];
+
+}
