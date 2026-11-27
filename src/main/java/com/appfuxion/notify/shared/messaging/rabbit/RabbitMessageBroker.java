@@ -17,6 +17,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.AcknowledgeMode;
+import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.MessageBuilder;
 import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.core.MessageProperties;
@@ -45,10 +46,10 @@ public class RabbitMessageBroker implements MessageBroker {
 
     private final ConnectionFactory connectionFactory;
     private final RabbitTemplate template;
-    private final RabbitAdmin admin;
+    private final AmqpAdmin admin;  // Boot registers it as AmqpAdmin, so injecting RabbitAdmin finds no bean
     private final List<SimpleMessageListenerContainer> containers = new ArrayList<>();
 
-    public RabbitMessageBroker(ConnectionFactory connectionFactory, RabbitTemplate template, RabbitAdmin admin) {
+    public RabbitMessageBroker(ConnectionFactory connectionFactory, RabbitTemplate template, AmqpAdmin admin) {
         this.connectionFactory = connectionFactory;
         this.template = template;
         this.admin = admin;
