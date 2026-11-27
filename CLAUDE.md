@@ -21,8 +21,10 @@ Take-home assessment for Appfuxion (Java Backend Developer). Package root: `com.
 - Everything on Windows, one command: `powershell -ExecutionPolicy Bypass -File scripts\verify-local.ps1` (add `-Benchmark` for the 100k load test).
 - Run the app: `./mvnw spring-boot:run` (needs Postgres on 5432, db `notify_dev`), or `docker compose up -d --build --wait`.
 
-## NOT executed where this was authored (verify these first on your machine)
-RabbitMQ adapter and `RabbitIT`, Docker image build, `docker-compose.yml`, `.github/workflows/ci.yml`, Windows `.ps1` scripts, Testcontainers Postgres path, benchmark over RabbitMQ. Everything else (143 tests, checkstyle, packaged jar + smoke test, 100k load test) was run. Fix and report anything that fails; do not paper over it in the docs.
+## What has been executed
+- In the authoring sandbox: 143 tests, checkstyle, packaged jar + smoke test, 100k load test (in-memory broker).
+- On Windows 11 with Docker Desktop, 27 Nov 2026 (`scripts\verify-local.ps1`, `ALL CHECKS PASSED`): RabbitMQ adapter and `RabbitIT`, Docker image build, `docker-compose.yml` stack, Windows `.ps1` scripts, Testcontainers Postgres path; 146 tests pass with `-Pdocker`. Two bugs found and fixed: `RabbitMessageBroker` injected `RabbitAdmin`, but Boot registers only `AmqpAdmin`, so the app could not start with `notify.broker=rabbit`; and `smoke-test.ps1` sent inline JSON that Windows PowerShell 5.1 stripped of quotes (HTTP 400).
+- **Still NOT executed:** `.github/workflows/ci.yml`, benchmark over RabbitMQ (`verify-local.ps1 -Benchmark`). Fix and report anything that fails; do not paper over it in the docs.
 
 ## Conventions
 - Test first (watch it fail), smallest change, run the whole suite before committing. Update docs when behaviour or numbers change.

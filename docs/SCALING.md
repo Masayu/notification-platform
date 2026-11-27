@@ -142,8 +142,9 @@ safe to share between many tenants, not what makes any one campaign faster.
 
 ## 4. What still needs to be run on a real stack
 
-Not executed in the authoring sandbox (no Docker): the RabbitMQ adapter, the Docker image, `docker compose`, and the
-benchmark over RabbitMQ with the broker on a separate process. They are covered by `scripts/verify-local.ps1`
-(add `-Benchmark` for a 200,000-row run over RabbitMQ). Expect lower throughput than the in-memory numbers above
+The RabbitMQ adapter, the Docker image and `docker compose` could not run in the authoring sandbox (no Docker); they
+were run and pass on Windows 11 with Docker Desktop on 27 Nov 2026 (`scripts/verify-local.ps1`, 146 tests; two bugs
+found and fixed, see `ENGINEERING_NOTES.md` section 6). **Still not executed:** the benchmark over RabbitMQ with the
+broker on a separate process (`scripts/verify-local.ps1 -Benchmark`, a 200,000-row run). Expect lower throughput than the in-memory numbers above
 because every batch crosses the broker and waits for publisher confirms; the number to compare is jobs/s, and the
 bottleneck to look for is again `Lock:tuple` waits and CPU, not the broker.

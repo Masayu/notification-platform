@@ -104,7 +104,7 @@ Each is covered by an automated test (names in `src/test/java`) unless marked.
 | Provider rate limit (100/min/channel) | token bucket; a job that cannot get a token is released *without consuming a retry* | `DeliveryRateLimitIT` (exactly 10 sent at a limit of 10, the rest pending with `retry_count` 0) |
 | Provider down | breaker opens after 50 failures in 100 calls; dispatcher stops leasing for that channel; jobs in flight are released, no retry consumed; probes after 30 s | `ProviderCircuitBreakersTest`, `dispatcherLeavesJobsAloneWhileTheBreakerIsOpen`, `openCircuitBreakerReleasesJobsWithoutConsumingARetry` |
 | Retry storm | backoff is jittered and capped; retries consume the same rate limiter and the same breaker; nothing retries in a tight loop | `RetryPolicyTest`, pipeline tests |
-| Queue full / broker saturated | publish rejected, leases returned, jobs remain `PENDING`, nothing lost | `fullQueueRejectsPublishButNoJobIsLost`, `dispatcherStopsWhenTheQueueIsAboveTheHighWaterMark`; RabbitMQ variant in `RabbitIT` (**not executed**, see section 6) |
+| Queue full / broker saturated | publish rejected, leases returned, jobs remain `PENDING`, nothing lost | `fullQueueRejectsPublishButNoJobIsLost`, `dispatcherStopsWhenTheQueueIsAboveTheHighWaterMark`; RabbitMQ variant in `RabbitIT` (executed 27 Nov 2026, see section 6) |
 | Worker dies after jobs commit but before the campaign counters update | sweeper completes the campaign and recomputes counters exactly | `CampaignCompletionSweeperIT` |
 | Bad CSV | wrong header or empty file rejected at upload; a bad row (malformed email, SMS row without a phone) becomes a non-retriable `FAILED(INVALID_RECIPIENT)` job and is counted; a duplicate `recipientId` in one file yields one job; a campaign whose recipients are all invalid fails immediately | `CsvStreamScannerTest`, `IngestIT` |
 | Recipient opted out | `SKIPPED`, never `FAILED`, per tenant or global | `SuppressionApiIT`, pipeline tests |
@@ -190,12 +190,19 @@ below is the honest boundary of what was verified.
 | Packaged jar started against PostgreSQL; `scripts/smoke-test.sh` creates a 20-recipient campaign that reaches `COMPLETED` | **Executed, passing** |
 | Load test, 100,000 recipients, `bench` profile (numbers in `docs/SCALING.md`) | **Executed** (2 vCPU sandbox, in-memory broker) |
 | Two defects found by the load test, fixed test-first | **Executed** |
-| `RabbitMessageBroker`, `RabbitTopology`, `RabbitIT` (Testcontainers) | **Compiled only; not executed** (no Docker in the authoring environment) |
-| Docker image build, `docker compose up`, container health checks | **Not executed** |
+| `RabbitMessageBroker`, `RabbitTopology`, `RabbitIT` (Testcontainers) | **Executed, passing** (Windows 11 + Docker Desktop, 27 Nov 2026; after fix 1 below) |
+| Docker image build, `docker compose up`, container health checks | **Executed, passing** (same run) |
+| `scripts/verify-local.ps1`, `scripts/smoke-test.ps1` (Windows) | **Executed, passing** (same run; after fix 2 below) |
+| Testcontainers PostgreSQL path of the integration tests (used when `TEST_DB_URL` is unset) | **Executed, passing** (same run: 146 tests with `-Pdocker`) |
 | GitHub Actions workflow | **Not executed** (YAML parses) |
-| `scripts/verify-local.ps1`, `scripts/smoke-test.ps1` (Windows) | **Not executed** |
-| Testcontainers PostgreSQL path of the integration tests (used when `TEST_DB_URL` is unset) | **Not executed** |
 | Benchmark over RabbitMQ | **Not executed** |
 
-`scripts/verify-local.ps1` runs everything in the "not executed" rows on a machine with Docker Desktop and prints
-`ALL CHECKS PASSED` or the failing step.
+The run on 27 Nov 2026 (`scripts/verify-local.ps1`, ending in `ALL CHECKS PASSED`) found two bugs, both fixed:
+
+1. `RabbitMessageBroker` injected `RabbitAdmin`, but Spring Boot's auto-configuration declares the bean as `AmqpAdmin`,
+   so with `notify.broker=rabbit` the application context failed to start (all three `RabbitIT` tests errored). The
+   adapter now depends on `AmqpAdmin`.
+2. `scripts/smoke-test.ps1` passed the campaign metadata JSON inline to `curl.exe`; Windows PowerShell 5.1 strips the
+   double quotes from native-command arguments, so the server answered HTTP 400. The JSON is now sent from a temp file.
+
+`scripts/verify-local.ps1 -Benchmark` runs the remaining benchmark over RabbitMQ.

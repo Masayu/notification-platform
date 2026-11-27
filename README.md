@@ -28,8 +28,8 @@ bash scripts/smoke-test.sh        # creates a 20-recipient campaign and waits fo
 docker compose down -v
 ```
 
-> Not executed in the environment this was authored in (no Docker there). `scripts/verify-local.ps1`
-> runs the whole chain on Windows and reports pass/fail.
+> Run on Windows 11 with Docker Desktop on 27 Nov 2026 via `scripts/verify-local.ps1`, which runs the whole
+> chain and reports pass/fail (it passed).
 
 ### Option B — app on your machine, in-memory broker, PostgreSQL in Docker
 
@@ -130,9 +130,13 @@ Results and analysis: [`docs/SCALING.md`](docs/SCALING.md). With the real provid
 ## What has and has not been executed
 
 Executed and passing where this was written: the 143 tests, checkstyle, the packaged jar against PostgreSQL, the smoke
-test, and the 100,000-row load test. **Not executed there (no Docker):** the RabbitMQ adapter and its tests, the Docker
-image, Docker Compose, the GitHub Actions workflow and the Windows scripts. Run `scripts/verify-local.ps1` to execute
-all of them; see the table in `ENGINEERING_NOTES.md`.
+test, and the 100,000-row load test. That environment had no Docker; the RabbitMQ adapter and its tests, the Docker
+image, Docker Compose, the Windows scripts and the Testcontainers PostgreSQL path were then run on Windows 11 with
+Docker Desktop on 27 Nov 2026 (`scripts/verify-local.ps1`: 146 tests pass with `-Pdocker`, smoke test passes). That run
+found and fixed two bugs: the RabbitMQ adapter could not start (it injected `RabbitAdmin`; Spring Boot registers it as
+`AmqpAdmin`), and the Windows smoke test sent malformed JSON (Windows PowerShell 5.1 strips quotes from native-command
+arguments). **Still not executed:** the GitHub Actions workflow and the benchmark over RabbitMQ. See the table in
+`ENGINEERING_NOTES.md`.
 
 ## Layout
 
