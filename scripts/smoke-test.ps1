@@ -9,9 +9,14 @@ $csv = Join-Path ([System.IO.Path]::GetTempPath()) "recipients-$([guid]::NewGuid
 $lines = @("recipientId,email,phone") + (1..20 | ForEach-Object { "r$_,user$_@example.com,+60123450{0:000}" -f $_ })
 Set-Content -Path $csv -Value $lines -Encoding ascii
 
-$metadata = '{"tenantId":"acme","name":"smoke test","channel":"EMAIL","template":"Hello from the smoke test"};type=application/json'
+# The metadata JSON goes through a file ("<path"): Windows PowerShell 5.1 strips the double quotes from
+# arguments passed to native programs, so inline JSON reaches the server malformed (HTTP 400).
+$metadata = Join-Path ([System.IO.Path]::GetTempPath()) "metadata-$([guid]::NewGuid()).json"
+Set-Content -Path $metadata -Encoding ascii `
+    -Value '{"tenantId":"acme","name":"smoke test","channel":"EMAIL","template":"Hello from the smoke test"}'
 $json = & curl.exe -fsS -X POST "$BaseUrl/campaigns" -H "X-Api-Key: $ApiKey" -H "Idempotency-Key: smoke-$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())" `
-    -F "metadata=$metadata" -F "file=@$csv;type=text/csv"
+    -F "metadata=<$metadata;type=application/json" -F "file=@$csv;type=text/csv"
+Remove-Item $metadata -ErrorAction SilentlyContinue
 $id = ($json | ConvertFrom-Json).id
 if (-not $id) { throw "no campaign id in response: $json" }
 Write-Host "Created campaign $id"

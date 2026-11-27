@@ -23,6 +23,19 @@ if (-not $env:JAVA_HOME -and (Test-Path "C:\Program Files\Java\jdk-21.0.10")) {
     $env:JAVA_HOME = "C:\Program Files\Java\jdk-21.0.10"
 }
 Step "Checking tools"
+# mvnw uses JAVA_HOME when set, otherwise java on PATH: check that same java. An older JDK (e.g. 1.8) makes
+# Maven fail later with UnsupportedClassVersionError in the checkstyle plugin, so stop early with a clear message.
+$java = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME "bin\java.exe" } else { "java" }
+$versionText = (cmd /c "`"$java`" -version 2>&1") -join "`n"   # via cmd: java -version writes to stderr
+$major = 0
+if ($versionText -match 'version "(\d+)(?:\.(\d+))?') {
+    $major = if ($Matches[1] -eq "1") { [int]$Matches[2] } else { [int]$Matches[1] }   # "1.8.0_202" -> 8, "21.0.10" -> 21
+}
+if ($major -lt 21) {
+    Write-Host $versionText
+    throw "Java 21 or newer is required, but '$java' is Java $major. Set JAVA_HOME to a JDK 21+ (e.g. `$env:JAVA_HOME = 'C:\Program Files\Java\jdk-21.0.10') and re-run."
+}
+Write-Host "Java $major ($java)"
 Run "docker" @("version", "--format", "{{.Server.Version}}")
 Run "docker" @("compose", "version")
 
