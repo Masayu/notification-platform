@@ -214,3 +214,20 @@ The first CI run on GitHub (29 Nov 2026) found a third, test-only bug:
    passed both jobs.
 
 `scripts/verify-local.ps1 -Benchmark` runs the remaining benchmark over RabbitMQ.
+
+**My approach.** I chose Java 21 with Spring Boot, PostgreSQL with Flyway migrations, and virtual threads so blocking
+provider calls stay cheap. I used Bucket4j for the 100-requests-a-minute-per-channel limit and Resilience4j for
+per-channel circuit breakers. Retries use our own backoff policy, stored in the database so they survive a restart.
+For messaging I picked PostgreSQL plus RabbitMQ over Kafka: a transactional outbox writes events in the same
+transaction as the data, and a relay publishes them to RabbitMQ after commit. RabbitMQ is lighter than Kafka and fits
+the "events after commit" requirement. Consumers take one message at a time with manual acks, and a bounded queue and
+dispatcher gate give back-pressure, so a slow provider slows the pipeline and nothing grows without limit.
+
+**What I ran and found.** I ran the full verification on Windows with Docker Desktop, found two real bugs (the
+RabbitMQ bean type and PowerShell quoting in the smoke test), and had them fixed and re-tested. The first CI run on
+GitHub then failed on a test-isolation problem, which I also had fixed, and the second run passed both jobs.
+
+**What I'd improve.** Accepted CSV files are kept on local disk after ingest and never cleaned up. With more time I
+would move them to object storage and add a retention job that removes old uploads and old finished jobs, so storage
+and the jobs table don't grow without limit. This matters most for large campaigns, because a 2-million-row CSV is
+stored once per campaign and the jobs table gets a row for every recipient.
