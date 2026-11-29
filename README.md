@@ -10,11 +10,11 @@ virtual threads · transactional outbox.
 
 | Assessment part | Where |
 |---|---|
-| Service | [`src/`](src), this README ([Run it](#run-it), [Using the API](#using-the-api)) |
-| Scaling and load test | [`docs/SCALING.md`](docs/SCALING.md), [`scripts/loadtest.py`](scripts/loadtest.py) |
-| System design | [`docs/system-design/System_Design.docx`](docs/system-design/System_Design.docx), [`docs/system-design/overview.png`](docs/system-design/overview.png) |
-| Engineering notes | [`ENGINEERING_NOTES.md`](ENGINEERING_NOTES.md), [`docs/DECISIONS.md`](docs/DECISIONS.md) |
-| Bonus DevOps | [`Dockerfile`](Dockerfile), [`docker-compose.yml`](docker-compose.yml), [`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`scripts/verify-local.ps1`](scripts/verify-local.ps1) |
+| Part 3 — Backend (service) | [`src/`](src), this README ([Run it](#run-it), [Using the API](#using-the-api)) |
+| Part 4 — High Throughput & Scaling | [`docs/SCALING.md`](docs/SCALING.md), [`scripts/loadtest.py`](scripts/loadtest.py) |
+| Part 5 — System Design | [`docs/system-design/System_Design.docx`](docs/system-design/System_Design.docx), [`docs/system-design/overview.png`](docs/system-design/overview.png) |
+| Part 0 — Engineering Notes | [`ENGINEERING_NOTES.md`](ENGINEERING_NOTES.md), [`docs/DECISIONS.md`](docs/DECISIONS.md) |
+| Part 6 — DevOps & Delivery | [`Dockerfile`](Dockerfile), [`docker-compose.yml`](docker-compose.yml), [`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`scripts/verify-local.ps1`](scripts/verify-local.ps1) |
 
 ![Architecture](docs/system-design/overview.png)
 

@@ -64,7 +64,7 @@ batch size 500, 32 delivery workers. It must never be used in production.
 |---|---|
 | Machine | sandbox VM, **2 vCPU**, 8 GB RAM |
 | Everything on one box | the JVM (`-Xmx1g`), PostgreSQL 16 (local, `fsync=off`, default 128 MB shared buffers) **and** the load-test client |
-| Broker | **in-memory** (RabbitMQ could not be run here, no Docker) |
+| Broker | **in-memory** (RabbitMQ could not be run in the original sandbox, which had no Docker; the RabbitMQ adapter was later run on Windows with Docker Desktop, see [section 4](#4-what-still-needs-to-be-run-on-a-real-stack)) |
 | Java | 21, virtual threads |
 | Provider | in-process simulator, 20% failure, 0-5 ms |
 | Workload | 100,000 recipients, one EMAIL campaign |

@@ -186,7 +186,7 @@ below is the honest boundary of what was verified.
 
 | Area | Status |
 |---|---|
-| 143 automated tests (unit + integration against a real PostgreSQL 16, in-memory broker), checkstyle: 0 violations | **Executed, passing** (the last full `./mvnw -B verify`) |
+| 143 automated tests (143 plain, 146 with the Docker tests) (unit + integration against a real PostgreSQL 16, in-memory broker), checkstyle: 0 violations | **Executed, passing** (the last full `./mvnw -B verify`) |
 | Packaged jar started against PostgreSQL; `scripts/smoke-test.sh` creates a 20-recipient campaign that reaches `COMPLETED` | **Executed, passing** |
 | Load test, 100,000 recipients, `bench` profile (numbers in `docs/SCALING.md`) | **Executed** (2 vCPU sandbox, in-memory broker) |
 | Two defects found by the load test, fixed test-first | **Executed** |
@@ -215,7 +215,8 @@ The first CI run on GitHub (29 Nov 2026) found a third, test-only bug:
 
 `scripts/verify-local.ps1 -Benchmark` runs the remaining benchmark over RabbitMQ.
 
-**My approach.** I chose Java 21 with Spring Boot, PostgreSQL with Flyway migrations, and virtual threads so blocking
+**My approach.** I chose the PostgreSQL + RabbitMQ approach from three options and approved the design. The stack is
+Java 21 with Spring Boot, PostgreSQL with Flyway migrations, and virtual threads so blocking
 provider calls stay cheap. I used Bucket4j for the 100-requests-a-minute-per-channel limit and Resilience4j for
 per-channel circuit breakers. Retries use our own backoff policy, stored in the database so they survive a restart.
 For messaging I picked PostgreSQL plus RabbitMQ over Kafka: a transactional outbox writes events in the same
@@ -224,7 +225,8 @@ the "events after commit" requirement. Consumers take one message at a time with
 dispatcher gate give back-pressure, so a slow provider slows the pipeline and nothing grows without limit.
 
 **What I ran and found.** I ran the full verification on Windows with Docker Desktop, found two real bugs (the
-RabbitMQ bean type and PowerShell quoting in the smoke test), and had them fixed and re-tested. The first CI run on
+RabbitMQ bean type and PowerShell quoting in the smoke test), and my Claude Code session fixed them under my review and
+re-ran the tests. The first CI run on
 GitHub then failed on a test-isolation problem, which I also had fixed, and the second run passed both jobs.
 
 **What I'd improve.** Accepted CSV files are kept on local disk after ingest and never cleaned up. With more time I
