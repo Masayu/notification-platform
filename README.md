@@ -1,10 +1,36 @@
 # Notification Platform — Campaign Service
 
+[![ci](https://github.com/Masayu/notification-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/Masayu/notification-platform/actions/workflows/ci.yml)
+
 A multi-tenant service that sends large volumes of email / SMS / push notifications reliably against
 **unreliable, rate-limited providers** (simulated: 50-200 ms latency, ~20% failures, 100 requests/min per channel).
 
 Java 21 · Spring Boot 3.5 · PostgreSQL 16 · Flyway · RabbitMQ (or an in-memory broker) · Bucket4j · Resilience4j ·
 virtual threads · transactional outbox.
+
+| Assessment part | Where |
+|---|---|
+| Service | [`src/`](src), this README ([Run it](#run-it), [Using the API](#using-the-api)) |
+| Scaling and load test | [`docs/SCALING.md`](docs/SCALING.md), [`scripts/loadtest.py`](scripts/loadtest.py) |
+| System design | [`docs/system-design/System_Design.docx`](docs/system-design/System_Design.docx), [`docs/system-design/overview.png`](docs/system-design/overview.png) |
+| Engineering notes | [`ENGINEERING_NOTES.md`](ENGINEERING_NOTES.md), [`docs/DECISIONS.md`](docs/DECISIONS.md) |
+| Bonus DevOps | [`Dockerfile`](Dockerfile), [`docker-compose.yml`](docker-compose.yml), [`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`scripts/verify-local.ps1`](scripts/verify-local.ps1) |
+
+![Architecture](docs/system-design/overview.png)
+
+## Highlights
+
+* **Never sends twice.** The provider idempotency key is the job id; a worker that dies after the provider accepted
+  is recovered without a second send, and a redelivered broker message does not send again.
+* **Survives bad providers.** Jittered, capped retries; a per-channel circuit breaker and token-bucket rate limiter
+  that hold jobs back *without* consuming a retry; nothing retries in a tight loop.
+* **Nothing lost between DB and broker.** Events go through a transactional outbox; when the queue is full, publish
+  is rejected and jobs stay `PENDING`.
+* **Strict tenant isolation.** The tenant comes only from the API key; another tenant's ids return 404.
+* **Measured, not guessed.** A 100,000-recipient load test ran at 668 jobs/s on 2 vCPU and found two real defects,
+  fixed test-first ([`docs/SCALING.md`](docs/SCALING.md)).
+
+## Documents
 
 | Document | What it is |
 |---|---|
@@ -63,6 +89,7 @@ curl -s -X POST localhost:8080/campaigns -H 'X-Api-Key: acme-dev-key' -H 'Idempo
   -F 'file=@recipients.csv;type=text/csv'
 # -> {"id":"<uuid>","status":"SCHEDULED"}
 # optional metadata: "scheduleAt":"2026-12-01T09:00:00Z"; optional 4th CSV column "timezone" (e.g. Asia/Kuala_Lumpur)
+# metadata can also be read from a file: -F 'metadata=<metadata.json;type=application/json'
 
 # 2. Progress and breakdown
 curl -s localhost:8080/campaigns/<uuid> -H 'X-Api-Key: acme-dev-key'
@@ -82,6 +109,12 @@ curl -s localhost:8080/tenants/me -H 'X-Api-Key: acme-dev-key'
 curl -s localhost:8080/actuator/health
 curl -s localhost:8080/actuator/prometheus | grep ^notify_
 ```
+
+> **Windows PowerShell:** call `curl.exe` (in Windows PowerShell 5.1 plain `curl` is an alias for
+> `Invoke-WebRequest`), and do not pass JSON inline. PowerShell 5.1 strips the double quotes from arguments to native
+> programs, so `-F 'metadata={"tenantId":...}'` reaches the server malformed (HTTP 400 `VALIDATION_FAILED`). Put the
+> JSON in a file and send it with `-F "metadata=<metadata.json;type=application/json"`, as
+> [`scripts/smoke-test.ps1`](scripts/smoke-test.ps1) does.
 
 Campaign status flow: `SCHEDULED -> RUNNING -> COMPLETED`, or `FAILED` when every notification failed.
 Notification status flow: `PENDING -> PROCESSING -> SENT / FAILED`, plus `SKIPPED` (opted out) and `DISCARDED`
@@ -105,15 +138,23 @@ Logs are JSON and carry `tenantId`, `campaignId`, `notificationId`, `retryCount`
 
 ## Tests
 
+With Docker running (the default path; Testcontainers starts PostgreSQL and RabbitMQ):
+
 ```bash
-export TEST_DB_URL=jdbc:postgresql://localhost:5432/notify_test   # a PostgreSQL you can create tables in (see below)
-./mvnw -B verify          # unit + integration tests + checkstyle        (Windows: mvnw.cmd -B verify)
-./mvnw -B verify -Pdocker # also the Testcontainers/RabbitMQ tests (needs Docker)
+./mvnw -B verify -Pdocker # all 146 tests (incl. RabbitMQ) + checkstyle  (Windows: mvnw.cmd -B verify -Pdocker)
+./mvnw -B verify          # 143 tests: the same without the docker-tagged RabbitMQ tests
 ```
 
-Without `TEST_DB_URL` the integration tests start a PostgreSQL container with Testcontainers (needs Docker).
-Create the test database once with `createdb notify_test` (or `docker exec notify-pg createdb -U postgres notify_test`).
-At the last full run: **143 tests, 0 failures, 0 checkstyle violations** (RabbitMQ tests excluded, see below).
+Without Docker, point the integration tests at an existing PostgreSQL instead (the RabbitMQ tests need Docker, so
+run plain `verify`):
+
+```bash
+export TEST_DB_URL=jdbc:postgresql://localhost:5432/notify_test   # user/password postgres (TEST_DB_USER, TEST_DB_PASSWORD)
+./mvnw -B verify
+```
+
+Create that database once with `createdb notify_test` (or `docker exec notify-pg createdb -U postgres notify_test`).
+Last full runs: **143 tests** with plain `verify`, **146 tests** with `-Pdocker`; 0 failures, 0 checkstyle violations.
 
 ## Load test
 
@@ -129,16 +170,15 @@ Results and analysis: [`docs/SCALING.md`](docs/SCALING.md). With the real provid
 
 ## What has and has not been executed
 
-Executed and passing where this was written: the 143 tests, checkstyle, the packaged jar against PostgreSQL, the smoke
-test, and the 100,000-row load test. That environment had no Docker; the RabbitMQ adapter and its tests, the Docker
-image, Docker Compose, the Windows scripts and the Testcontainers PostgreSQL path were then run on Windows 11 with
-Docker Desktop on 27 Nov 2026 (`scripts/verify-local.ps1`: 146 tests pass with `-Pdocker`, smoke test passes). That run
-found and fixed two bugs: the RabbitMQ adapter could not start (it injected `RabbitAdmin`; Spring Boot registers it as
-`AmqpAdmin`), and the Windows smoke test sent malformed JSON (Windows PowerShell 5.1 strips quotes from native-command
-arguments). The GitHub Actions workflow ran on GitHub on 29 Nov 2026: the first run failed on one test-isolation
-issue (RabbitIT's Spring context kept background schedulers running against the shared test database); fixed in commit
-`a6cecd5`, and run #2 passed both jobs. **Still not executed:** the benchmark over RabbitMQ. See the table in
-`ENGINEERING_NOTES.md`.
+| What | Where / when | Result |
+|---|---|---|
+| 143 tests, checkstyle, packaged jar + smoke test, 100,000-row load test (in-memory broker) | authoring environment (no Docker) | passing |
+| RabbitMQ adapter + tests, Docker image, Compose stack, Windows scripts, Testcontainers path (146 tests with `-Pdocker`) | Windows 11 + Docker Desktop, 27 Nov 2026 | passing after 2 fixes |
+| GitHub Actions workflow (both jobs) | GitHub, 29 Nov 2026 | run #1 failed on a test-isolation issue; fixed in `a6cecd5`; run #2 passing |
+| Benchmark over RabbitMQ | — | **not executed** |
+
+The bugs found along the way and how they were fixed are in
+[`ENGINEERING_NOTES.md`, section 6](ENGINEERING_NOTES.md#6-what-parts-used-ai-assistance).
 
 ## Layout
 
