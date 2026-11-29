@@ -28,6 +28,7 @@ import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
@@ -36,8 +37,11 @@ import org.testcontainers.containers.RabbitMQContainer;
 /**
  * Runs against a real RabbitMQ (Testcontainers). Tagged "docker": excluded from the default build,
  * run with {@code ./mvnw verify -Pdocker} on a machine with Docker.
+ * The context is closed after the class: it runs the schedulers and RabbitMQ listeners, and if it stayed cached
+ * they would keep ingesting and sending the campaigns of later test classes that share the database.
  */
 @Tag("docker")
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @TestPropertySource(properties = {"notify.broker=rabbit", "notify.scheduling.enabled=true",
         "notify.delivery.dispatch-interval-ms=100", "notify.outbox.poll-ms=100", "notify.campaign.start-poll-ms=200"})
 class RabbitIT extends PostgresIntegrationTest {
