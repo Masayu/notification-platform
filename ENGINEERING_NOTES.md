@@ -194,7 +194,7 @@ below is the honest boundary of what was verified.
 | Docker image build, `docker compose up`, container health checks | **Executed, passing** (same run) |
 | `scripts/verify-local.ps1`, `scripts/smoke-test.ps1` (Windows) | **Executed, passing** (same run; after fix 2 below) |
 | Testcontainers PostgreSQL path of the integration tests (used when `TEST_DB_URL` is unset) | **Executed, passing** (same run: 146 tests with `-Pdocker`) |
-| GitHub Actions workflow | **Not executed** (YAML parses) |
+| GitHub Actions workflow (`build` and `docker` jobs) | **Executed, passing** (GitHub, 29 Nov 2026; run #2, after fix 3 below) |
 | Benchmark over RabbitMQ | **Not executed** |
 
 The run on 27 Nov 2026 (`scripts/verify-local.ps1`, ending in `ALL CHECKS PASSED`) found two bugs, both fixed:
@@ -204,5 +204,13 @@ The run on 27 Nov 2026 (`scripts/verify-local.ps1`, ending in `ALL CHECKS PASSED
    adapter now depends on `AmqpAdmin`.
 2. `scripts/smoke-test.ps1` passed the campaign metadata JSON inline to `curl.exe`; Windows PowerShell 5.1 strips the
    double quotes from native-command arguments, so the server answered HTTP 400. The JSON is now sent from a temp file.
+
+The first CI run on GitHub (29 Nov 2026) found a third, test-only bug:
+
+3. `RabbitIT` enables the schedulers and RabbitMQ listeners, and Spring cached its context after the class, so they
+   kept running against the shared test database. A later class, `CampaignApiIT`, then saw its campaigns ingested and
+   started (`status=RUNNING` filter: expected 0, was 3), and its truncate cleanup could deadlock. It failed only in some
+   test orders. Reproduced locally, fixed in `a6cecd5` with `@DirtiesContext(AFTER_CLASS)` on `RabbitIT`; run #2
+   passed both jobs.
 
 `scripts/verify-local.ps1 -Benchmark` runs the remaining benchmark over RabbitMQ.

@@ -135,7 +135,9 @@ image, Docker Compose, the Windows scripts and the Testcontainers PostgreSQL pat
 Docker Desktop on 27 Nov 2026 (`scripts/verify-local.ps1`: 146 tests pass with `-Pdocker`, smoke test passes). That run
 found and fixed two bugs: the RabbitMQ adapter could not start (it injected `RabbitAdmin`; Spring Boot registers it as
 `AmqpAdmin`), and the Windows smoke test sent malformed JSON (Windows PowerShell 5.1 strips quotes from native-command
-arguments). **Still not executed:** the GitHub Actions workflow and the benchmark over RabbitMQ. See the table in
+arguments). The GitHub Actions workflow ran on GitHub on 29 Nov 2026: the first run failed on one test-isolation
+issue (RabbitIT's Spring context kept background schedulers running against the shared test database); fixed in commit
+`a6cecd5`, and run #2 passed both jobs. **Still not executed:** the benchmark over RabbitMQ. See the table in
 `ENGINEERING_NOTES.md`.
 
 ## Layout

@@ -24,7 +24,8 @@ Take-home assessment for Appfuxion (Java Backend Developer). Package root: `com.
 ## What has been executed
 - In the authoring sandbox: 143 tests, checkstyle, packaged jar + smoke test, 100k load test (in-memory broker).
 - On Windows 11 with Docker Desktop, 27 Nov 2026 (`scripts\verify-local.ps1`, `ALL CHECKS PASSED`): RabbitMQ adapter and `RabbitIT`, Docker image build, `docker-compose.yml` stack, Windows `.ps1` scripts, Testcontainers Postgres path; 146 tests pass with `-Pdocker`. Two bugs found and fixed: `RabbitMessageBroker` injected `RabbitAdmin`, but Boot registers only `AmqpAdmin`, so the app could not start with `notify.broker=rabbit`; and `smoke-test.ps1` sent inline JSON that Windows PowerShell 5.1 stripped of quotes (HTTP 400).
-- **Still NOT executed:** `.github/workflows/ci.yml`, benchmark over RabbitMQ (`verify-local.ps1 -Benchmark`). Fix and report anything that fails; do not paper over it in the docs.
+- CI (`.github/workflows/ci.yml`) ran on GitHub on 29 Nov 2026. Run #1 failed on one test-isolation issue (RabbitIT's cached context kept its schedulers and RabbitMQ listeners running against the shared test DB, so `CampaignApiIT` saw campaigns started); fixed in `a6cecd5` with `@DirtiesContext(AFTER_CLASS)` on `RabbitIT`, and run #2 passed both jobs (`build`, `docker`).
+- **Still NOT executed:** benchmark over RabbitMQ (`verify-local.ps1 -Benchmark`). Fix and report anything that fails; do not paper over it in the docs.
 
 ## Conventions
 - Test first (watch it fail), smallest change, run the whole suite before committing. Update docs when behaviour or numbers change.
